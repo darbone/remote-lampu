@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Audio Visualizer Control</title>
+    <style>
+        :root {
+            --primary: #00d2ff;
+            --secondary: #3a7bd5;
+            --bg: #121212;
+            --card: #1e1e1e;
+            --text: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--card);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        h2 { text-align: center; color: var(--primary); }
+        .status {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            background: #2c2c2c;
+        }
+        .btn {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        .btn-connect { background: linear-gradient(to right, #00d2ff, #3a7bd5); color: white; }
+        .btn-mode { background: #333; color: white; border: 1px solid #444; }
+        .btn-mode:hover { background: #444; border-color: var(--primary); }
+        .btn-mode.active { background: var(--primary); color: #000; }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .label { margin-top: 15px; font-size: 0.9em; color: #aaa; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>ESP32 Spectrum</h2>
+    
+    <div id="status" class="status">Status: Disconnected 🔴</div>
+    
+    <button id="connectBtn" class="btn btn-connect" onclick="connectBLE()">CONNECT VIA BLUETOOTH</button>
+
+    <div class="label">VISUALIZER MODE</div>
+    <div class="grid">
+        <button class="btn btn-mode" onclick="sendData(0, 0)">Rainbow Bars</button>
+        <button class="btn btn-mode" onclick="sendData(0, 1)">Outrun Peak</button>
+        <button class="btn btn-mode" onclick="sendData(0, 2)">Purple Bars</button>
+        <button class="btn btn-mode" onclick="sendData(0, 3)">Center Bars</button>
+        <button class="btn btn-mode" onclick="sendData(0, 4)">Changing Bars</button>
+        <button class="btn btn-mode" onclick="sendData(0, 5)">Off / Black</button>
+    </div>
+
+    <div class="label">BRIGHTNESS LEVEL</div>
+    <div class="grid">
+        <button class="btn btn-mode" onclick="sendData(1, 0)">Dim (5)</button>
+        <button class="btn btn-mode" onclick="sendData(1, 1)">Medium (70)</button>
+        <button class="btn btn-mode" onclick="sendData(1, 2)">High (200)</button>
+        <button class="btn btn-mode" style="color: #ff4444;" onclick="sendData(1, 3)">Turn Off</button>
+    </div>
+</div>
+
+<script>
+    // UUID harus sama persis dengan yang ada di ble_settings.h
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let bleDevice;
+    let bleChar;
+
+    async function connectBLE() {
+        try {
+            console.log("Mencari perangkat...");
+            bleDevice = await navigator.bluetooth.requestDevice({
+                filters: [{ name: 'ESP32_Spectrum_Visualizer' }],
+                optionalServices: [SERVICE_UUID]
+            });
+
+            console.log("Menghubungkan ke GATT...");
+            const server = await bleDevice.gatt.connect();
+
+            console.log("Mencari Service...");
+            const service = await server.getPrimaryService(SERVICE_UUID);
+
+            console.log("Mencari Characteristic...");
+            bleChar = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+            document.getElementById('status').innerHTML = "Status: Connected 🟢";
+            document.getElementById('status').style.color = "#00ff00";
+            document.getElementById('connectBtn').style.display = "none";
+            
+            bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+            
+            alert("Terhubung ke ESP32!");
+        } catch (error) {
+            console.log("Error: " + error);
+            alert("Gagal terhubung. Pastikan Bluetooth aktif dan ESP32 menyala.");
+        }
+    }
+
+    function onDisconnected() {
+        document.getElementById('status').innerHTML = "Status: Disconnected 🔴";
+        document.getElementById('status').style.color = "#ff4444";
+        document.getElementById('connectBtn').style.display = "block";
+    }
+
+    async function sendData(command, value) {
+        if (!bleChar) {
+            alert("Hubungkan bluetooth terlebih dahulu!");
+            return;
+        }
+
+        try {
+            // Mengirim 2 byte: [Perintah, Nilai]
+            // Command 0 = Mode, Command 1 = Brightness
+            const data = new Uint8Array([command, value]);
+            await bleChar.writeValue(data);
+            console.log(`Sent: Command ${command}, Value ${value}`);
+        } catch (error) {
+            console.log("Gagal mengirim data: " + error);
+        }
+    }
+</script>
+
+</body>
+</html>
